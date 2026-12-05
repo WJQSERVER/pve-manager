@@ -70,6 +70,10 @@ jobs:
             | gpg --dearmor -o /usr/share/keyrings/proxmox.gpg
           echo "deb [signed-by=/usr/share/keyrings/proxmox.gpg] http://download.proxmox.com/debian/pve trixie pve-no-subscription" \
             | tee /etc/apt/sources.list.d/proxmox.list
+          # proxmox-biome (a build dependency of pve-manager) is only published in
+          # the Proxmox devel repository.
+          echo "deb [signed-by=/usr/share/keyrings/proxmox.gpg] http://download.proxmox.com/debian/devel trixie main" \
+            | tee /etc/apt/sources.list.d/proxmox-devel.list
           apt-get update
           apt-get install -y reprepro devscripts equivs dpkg-dev
 
