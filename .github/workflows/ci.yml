@@ -1,0 +1,125 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - master
+      - lxc-veth-queues
+      - 'bot/**'
+  pull_request:
+    branches:
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install PPI (Perl parser)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libppi-perl
+
+      - name: Determine base commit
+        id: base
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BEFORE_SHA: ${{ github.event.before }}
+        shell: bash
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            sha="$PR_BASE_SHA"
+          else
+            sha="$BEFORE_SHA"
+          fi
+          if [ -z "$sha" ] || [ "$sha" = "0000000000000000000000000000000000000000" ]; then
+            echo "sha=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! git cat-file -e "${sha}^{commit}" 2>/dev/null; then
+            echo "Base object $sha not present locally, trying to fetch it..."
+            git fetch -q origin "$sha" || true
+          fi
+          if git cat-file -e "${sha}^{commit}" 2>/dev/null; then
+            echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          else
+            echo "Base object $sha unavailable (e.g. force-pushed away); falling back to full-tree checks."
+            echo "sha=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Whitespace check
+        env:
+          BASE_SHA: ${{ steps.base.outputs.sha }}
+          HEAD_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          if [ -z "$BASE_SHA" ]; then
+            echo "No usable base commit, skipping diff check."
+            exit 0
+          fi
+          git diff --check "$BASE_SHA" "$HEAD_SHA"
+
+      - name: Perl syntax check (PPI parse)
+        env:
+          BASE_SHA: ${{ steps.base.outputs.sha }}
+          HEAD_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          files=""
+          if [ -n "$BASE_SHA" ]; then
+            files=$(git diff --name-only --diff-filter=ACMR "$BASE_SHA" "$HEAD_SHA" -- '*.pm' '*.pl' || true)
+          fi
+          if [ -z "$files" ]; then
+            echo "No changed Perl files; parsing all tracked Perl sources."
+            files=$(git ls-files '*.pm' '*.pl')
+          fi
+          echo "Checking:"
+          printf '%s\n' "$files"
+          printf '%s\n' "$files" | xargs perl -MPPI -e '
+            my $fail = 0;
+            for my $f (@ARGV) {
+              my $doc = PPI::Document->new($f);
+              if ($doc) { print "$f: OK\n"; }
+              else { print "$f: PARSE FAIL\n"; $fail = 1; }
+            }
+            exit($fail);
+          '
+
+      - name: JavaScript syntax check (node --check)
+        env:
+          BASE_SHA: ${{ steps.base.outputs.sha }}
+          HEAD_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          if [ -z "$BASE_SHA" ]; then
+            echo "No usable base commit, skipping JavaScript check."
+            exit 0
+          fi
+          files=$(git diff --name-only --diff-filter=ACMR "$BASE_SHA" "$HEAD_SHA" -- '*.js' || true)
+          if [ -z "$files" ]; then
+            echo "No changed JavaScript files."
+            exit 0
+          fi
+          echo "Checking:"
+          printf '%s\n' "$files"
+          fail=0
+          while IFS= read -r f; do
+            if node --check "$f"; then
+              echo "$f: OK"
+            else
+              echo "$f: PARSE FAIL"
+              fail=1
+            fi
+          done <<< "$files"
+          exit "$fail"

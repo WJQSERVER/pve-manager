@@ -1,0 +1,167 @@
+name: Publish APT repo (GitHub Pages)
+
+# Builds the pve-manager .deb from the patch branch, adds it to a
+# reprepro repository stored on the `gh-pages` branch, and pushes that
+# branch. GitHub Pages (Settings -> Pages -> Deploy from a branch ->
+# gh-pages) then serves it as a static APT repository at:
+#
+#   https://wjqserver.github.io/pve-manager/
+#
+# Node setup (public key + pinning preferences) is documented in the
+# repository README section added by this fork; in short:
+#
+#   deb [signed-by=/etc/apt/keyrings/tamaki-pve.gpg] \
+#     https://wjqserver.github.io/pve-manager trixie main
+#
+# Required secret:
+#   APT_SIGNING_KEY - armored, passphrase-less private GPG key used to
+#                     sign the repository (reprepro SignWith). The
+#                     matching public key is exported to pubkey.asc on
+#                     the gh-pages branch on every publish.
+
+on:
+  push:
+    branches:
+      - master
+      - lxc-veth-queues
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Branch/tag to build'
+        required: false
+        default: 'master'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-apt-repo
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    container:
+      image: debian:13
+    timeout-minutes: 45
+    steps:
+      - name: Install minimal tooling for checkout
+        run: |
+          apt-get update
+          apt-get install -y curl gnupg git
+
+      - name: Checkout patch branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref_name }}
+          fetch-depth: 1
+
+      - name: Cache APT archives
+        uses: actions/cache@v4
+        with:
+          path: /var/cache/apt/archives/*.deb
+          key: apt-debs-debian13-${{ hashFiles('debian/control') }}
+          restore-keys: |
+            apt-debs-debian13-
+
+      - name: Install tooling and Proxmox apt source
+        run: |
+          curl -fsSL https://enterprise.proxmox.com/debian/proxmox-archive-keyring-trixie.gpg \
+            | gpg --dearmor -o /usr/share/keyrings/proxmox.gpg
+          echo "deb [signed-by=/usr/share/keyrings/proxmox.gpg] http://download.proxmox.com/debian/pve trixie pve-no-subscription" \
+            | tee /etc/apt/sources.list.d/proxmox.list
+          apt-get update
+          apt-get install -y reprepro devscripts equivs dpkg-dev
+
+      - name: Stamp local version
+        id: version
+        shell: bash
+        run: |
+          ver=$(dpkg-parsechangelog -S Version)
+          base=${ver%%+*}
+          new="${base}+tamaki$(date +%Y%m%d%H%M%S)"
+          sed -i "1s/^pve-manager ([^)]*)/pve-manager ($new)/" debian/changelog
+          head -1 debian/changelog
+          echo "version=$new" >> "$GITHUB_OUTPUT"
+
+      - name: Install build dependencies
+        run: |
+          mk-build-deps -ir -t "apt-get -y" debian/control
+
+      - name: Build .deb
+        run: |
+          DEB_BUILD_OPTIONS=nocheck make deb
+          ls -l *.deb ../*.deb 2>/dev/null || true
+
+      - name: Import APT signing key
+        id: signing-key
+        env:
+          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
+        shell: bash
+        run: |
+          if [ -z "${APT_SIGNING_KEY:-}" ]; then
+            echo "::error::Secret APT_SIGNING_KEY is not set. Generate a passphrase-less signing key and add it as a repository secret."
+            exit 1
+          fi
+          printf '%s\n' "$APT_SIGNING_KEY" | gpg --batch --import
+          keyid=$(gpg --batch --with-colons --list-secret-keys | awk -F: '/^sec:/{print $5; exit}')
+          echo "Signing key: $keyid"
+          echo "keyid=$keyid" >> "$GITHUB_OUTPUT"
+
+      - name: Prepare Pages repository (gh-pages branch)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEYID: ${{ steps.signing-key.outputs.keyid }}
+        shell: bash
+        run: |
+          url="https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git"
+          if git ls-remote --exit-code --heads "$url" gh-pages >/dev/null 2>&1; then
+            git clone -q -b gh-pages --single-branch "$url" aptrepo
+          else
+            echo "gh-pages branch does not exist yet, creating it."
+            mkdir aptrepo
+            cd aptrepo
+            git init -q -b gh-pages
+            git remote add origin "$url"
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            cd ..
+          fi
+          touch aptrepo/.nojekyll
+          mkdir -p aptrepo/conf
+          if [ ! -f aptrepo/conf/distributions ]; then
+            cat > aptrepo/conf/distributions <<EOF
+          Codename: trixie
+          Architectures: amd64
+          Components: main
+          Description: Locally patched PVE packages (tamaki)
+          SignWith: $KEYID
+          EOF
+          fi
+          cat aptrepo/conf/distributions
+
+      - name: Add .deb to repository and publish
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        shell: bash
+        run: |
+          deb=$(find . -maxdepth 2 -name 'pve-manager_*.deb' -printf '%T@ %p\n' | sort -nr | cut -d' ' -f2- | head -n 1)
+          if [ -z "$deb" ]; then
+            echo "::error::Built .deb not found."
+            exit 1
+          fi
+          echo "Publishing $deb (version $VERSION)"
+          reprepro -b aptrepo includedeb trixie "$deb"
+          gpg --batch --export -a > aptrepo/pubkey.asc
+          cd aptrepo
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No repository changes."
+            exit 0
+          fi
+          git commit -q -m "apt: publish pve-manager $VERSION"
+          git push origin gh-pages
+          echo "Published pve-manager $VERSION to gh-pages branch." >> "$GITHUB_STEP_SUMMARY"
+          echo "APT source: deb [signed-by=/etc/apt/keyrings/tamaki-pve.gpg] https://wjqserver.github.io/pve-manager trixie main"
