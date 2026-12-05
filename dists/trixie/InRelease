@@ -1,0 +1,31 @@
+-----BEGIN PGP SIGNED MESSAGE-----
+Hash: SHA512
+
+Codename: trixie
+Date: Sat, 05 Dec 2026 18:59:13 UTC
+Architectures: amd64
+Components: main
+Description: Locally patched PVE packages (tamaki)
+MD5Sum:
+ ddeb661b5f75d2f155ed1a3c0981fe3f 2327 main/binary-amd64/Packages
+ 61865ba8f760a8be0d152231f75ddd80 1125 main/binary-amd64/Packages.gz
+ b81a96408a249c94ccd85ecb80106d39 87 main/binary-amd64/Release
+SHA1:
+ 1c41b6fc6d48cc2ed1c1862d7c61d331165b3fce 2327 main/binary-amd64/Packages
+ bf277888ebf385f655754104199f73294c36d23d 1125 main/binary-amd64/Packages.gz
+ a31349140281c1dc7ab0d1c4b6da658b91ef8a41 87 main/binary-amd64/Release
+SHA256:
+ f26e6b9400ef770271e4983638cf8a9962915994e3de35515df4ab2a15bb956a 2327 main/binary-amd64/Packages
+ 7c5aaf62ad9524411301fd04f560712fad1ce15113e047e5dcbaa681d355b0d8 1125 main/binary-amd64/Packages.gz
+ c6d59a5567815da193a4a2472db6daa66274ac66b297497e31184dacd32916d0 87 main/binary-amd64/Release
+-----BEGIN PGP SIGNATURE-----
+
+iQEzBAEBCgAdFiEE+aA6jgZ32pu1E1vIPkd6R7SdzVoFAmsUXwEACgkQPkd6R7Sd
+zVrvfwf+LT3wiqiJjsTwnkplrEAN9iz+R+s94cuqv1EThrfig2c/o+OcjVk1okXZ
+Z3AvD+LHS747T//jM4h0CnJRGMGqHu5TmeHih8jTBKQnw4+tZbiJ+KXA428n27ye
+MPkuE41ceuAorbFnq6gnIZOit/BN82f0L32nNJdc0NErKBgL+sVn4T1MSAvZmQNe
+CiiHkvyPOupkhM+vqI7RLIYCZ5kVJNLOBWBu0DdMitmusw7Yzdvy7JgB11oORe2r
+463l2zvKUa+kY8dSgOIGt6WFtRIdSRUK57xX4cttytCWAgD7Ed+sh9WdNTubLooE
+3GT5nkgG7it7OXUsWd7NAxR3/1TJfA==
+=dTKS
+-----END PGP SIGNATURE-----

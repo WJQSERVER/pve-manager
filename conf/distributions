@@ -1,0 +1,5 @@
+Codename: trixie
+Architectures: amd64
+Components: main
+Description: Locally patched PVE packages (tamaki)
+SignWith: 3E477A47B49DCD5A
