@@ -288,6 +288,21 @@ Ext.define('PVE.lxc.NetworkInputPanel', {
                 minValue: 576,
                 maxValue: 65535,
             },
+            {
+                xtype: 'proxmoxintegerfield',
+                fieldLabel: gettext('Queues'),
+                emptyText: gettext('Default'),
+                name: 'queues',
+                value: cdata.queues,
+                minValue: 0,
+                maxValue: 16,
+                autoEl: {
+                    tag: 'div',
+                    'data-qtip': gettext(
+                        'Number of RX/TX queue pairs of the veth interface. Takes effect when the container is restarted.',
+                    ),
+                },
+            },
         ];
 
         me.advancedColumn2 = [
@@ -663,6 +678,11 @@ Ext.define(
                         dataIndex: 'mtu',
                     },
                     {
+                        header: gettext('Queues'),
+                        width: 70,
+                        dataIndex: 'queues',
+                    },
+                    {
                         header: gettext('Disconnected'),
                         width: 100,
                         dataIndex: 'link_down',
@@ -694,6 +714,7 @@ Ext.define(
                 'tag',
                 'firewall',
                 'mtu',
+                'queues',
                 'link_down',
             ],
         });

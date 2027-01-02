@@ -304,7 +304,9 @@ Ext.define('PVE.Parser', {
                 if (!p || p.match(/^\s*$/)) {
                     return; // continue
                 }
-                let match_res = p.match(/^(bridge|hwaddr|mtu|name|ip|ip6|gw|gw6|tag|rate)=(\S+)$/);
+                let match_res = p.match(
+                    /^(bridge|hwaddr|mtu|name|ip|ip6|gw|gw6|tag|rate|queues)=(\S+)$/,
+                );
                 if (match_res) {
                     data[match_res[1]] = match_res[2];
                 } else if ((match_res = p.match(/^firewall=(\d+)$/)) !== null) {
@@ -336,6 +338,7 @@ Ext.define('PVE.Parser', {
                 tag: 1,
                 link_down: 1,
                 'host-managed': 1,
+                queues: 1,
             };
             return Object.entries(config)
                 .filter(([k, v]) => v !== undefined && v !== '' && knownKeys[k])
